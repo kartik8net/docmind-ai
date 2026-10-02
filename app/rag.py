@@ -4,6 +4,9 @@ import numpy as np
 from dotenv import load_dotenv
 from google import genai
 from google.genai import errors
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 load_dotenv()
 client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
@@ -78,3 +81,70 @@ def ask(query: str, history: list[dict], k: int = 3) -> dict:
         "standalone_question": standalone,
         "pages": sorted({r["chunk"]["page_number"] for r in retrieved}),
     }
+
+
+def extract_text_by_page(pdf_path: str) -> list[dict]:
+    """Returns a list of {page_number, text} dicts. Raises ValueError on unreadable PDFs."""
+    try:
+        reader = PdfReader(pdf_path)
+    except PdfReadError as e:
+        raise ValueError(f"Could not read PDF (corrupted or invalid format): {e}")
+
+    if reader.is_encrypted:
+        try:
+            reader.decrypt("")
+        except Exception:
+            raise ValueError("This PDF is password-protected and cannot be processed.")
+
+    pages = []
+    for i, page in enumerate(reader.pages, start=1):
+        text = page.extract_text() or ""
+        pages.append({"page_number": i, "text": text.strip()})
+
+    if not any(p["text"] for p in pages):
+        raise ValueError("No extractable text found — this may be a scanned/image-only PDF.")
+
+    return pages
+
+
+def chunk_pages(pages: list[dict], chunk_size: int = 1000, chunk_overlap: int = 150) -> list[dict]:
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=chunk_size, chunk_overlap=chunk_overlap,
+        separators=["\n\n", "\n", ". ", " ", ""],
+    )
+    result = []
+    for page in pages:
+        for i, text in enumerate(splitter.split_text(page["text"])):
+            result.append({"chunk_id": f"page{page['page_number']}_chunk{i}", "page_number": page["page_number"], "text": text})
+    return result
+
+
+def embed_chunks(new_chunks: list[dict], batch_size: int = 20) -> list[dict]:
+    texts = [c["text"] for c in new_chunks]
+    for i in range(0, len(texts), batch_size):
+        batch = texts[i:i + batch_size]
+        result = client.models.embed_content(model="gemini-embedding-001", contents=batch)
+        for j, emb in enumerate(result.embeddings):
+            new_chunks[i + j]["embedding"] = emb.values
+    return new_chunks
+
+
+def process_pdf(pdf_path: str) -> int:
+    """Processes a PDF end-to-end and REPLACES the current global index. Returns chunk count."""
+    global index, chunks
+
+    pages = extract_text_by_page(pdf_path)
+    new_chunks = chunk_pages(pages)
+    new_chunks = embed_chunks(new_chunks)
+
+    embeddings = np.array([c["embedding"] for c in new_chunks]).astype("float32")
+    new_index = faiss.IndexFlatL2(embeddings.shape[1])
+    new_index.add(embeddings)
+
+    faiss.write_index(new_index, "data/index.faiss")
+    slim = [{k: v for k, v in c.items() if k != "embedding"} for c in new_chunks]
+    with open("data/chunks.json", "w", encoding="utf-8") as f:
+        json.dump(slim, f, ensure_ascii=False)
+
+    index, chunks = new_index, slim
+    return len(slim)

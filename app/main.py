@@ -1,4 +1,8 @@
-from fastapi import Depends, FastAPI, HTTPException
+import os
+import shutil
+import tempfile
+
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -35,3 +39,22 @@ def chat(conversation_id: int, body: ChatRequest, repo: ConversationRepository =
     repo.add_message(conversation_id, "user", body.question)
     repo.add_message(conversation_id, "assistant", result["answer"])
     return result
+
+
+@app.post("/documents/upload")
+def upload_document(file: UploadFile = File(...)):
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
+        shutil.copyfileobj(file.file, tmp)
+        tmp_path = tmp.name
+
+    try:
+        chunk_count = rag.process_pdf(tmp_path)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    finally:
+        os.unlink(tmp_path)
+
+    return {"filename": file.filename, "chunks_indexed": chunk_count}
