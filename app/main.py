@@ -58,3 +58,6 @@ def upload_document(file: UploadFile = File(...)):
         os.unlink(tmp_path)
 
     return {"filename": file.filename, "chunks_indexed": chunk_count}
+
+from app.streaming import router as streaming_router
+app.include_router(streaming_router)
