@@ -11,6 +11,12 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 load_dotenv()
 client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
 MODELS = ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3.8-flash"]
+MAX_DISTANCE = 0.8
+NOT_FOUND = "I couldn't find this in the document."
+
+
+def is_answerable(retrieved: list[dict]) -> bool:
+    return bool(retrieved) and retrieved[0]["distance"] <= MAX_DISTANCE
 
 index = faiss.read_index("data/index.faiss")
 with open("data/chunks.json", encoding="utf-8") as f:
@@ -75,6 +81,8 @@ Standalone question:"""
 def ask(query: str, history: list[dict], k: int = 3) -> dict:
     standalone = condense_question(query, history)
     retrieved = search(standalone, k=k)
+    if not is_answerable(retrieved):
+        return {"answer": NOT_FOUND, "standalone_question": standalone, "pages": []}
     answer = generate(build_prompt(standalone, retrieved))
     return {
         "answer": answer,

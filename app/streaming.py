@@ -62,16 +62,21 @@ def chat_stream(conversation_id: int, body: ChatRequest,
         retrieved = rag.search(standalone, k=3)
     except errors.APIError:
         raise HTTPException(status_code=503, detail="Model temporarily unavailable, try again")
+    answerable = rag.is_answerable(retrieved)
     prompt = rag.build_prompt(standalone, retrieved)
-    pages = sorted({r["chunk"]["page_number"] for r in retrieved})
+    pages = sorted({r["chunk"]["page_number"] for r in retrieved}) if answerable else []
 
     def event_stream():
         parts = []
         try:
             yield sse("meta", {"standalone_question": standalone, "pages": pages})
-            for piece in generate_stream(prompt):
-                parts.append(piece)
-                yield sse("token", {"text": piece})
+            if answerable:
+                for piece in generate_stream(prompt):
+                    parts.append(piece)
+                    yield sse("token", {"text": piece})
+            else:
+                parts.append(rag.NOT_FOUND)
+                yield sse("token", {"text": rag.NOT_FOUND})
         except Exception:
             yield sse("error", {"detail": "The model is busy. Please try again."})
             return
