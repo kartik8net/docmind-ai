@@ -1,6 +1,7 @@
-import json, os, random, time
+import json, os, random, re, time
 import faiss
 import numpy as np
+from rank_bm25 import BM25Okapi
 from dotenv import load_dotenv
 from google import genai
 from google.genai import errors
@@ -23,11 +24,40 @@ with open("data/chunks.json", encoding="utf-8") as f:
     chunks = json.load(f)
 
 
+def tokenize(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9_]+(?:\.[0-9]+)?", text.lower())
+
+
+bm25 = BM25Okapi([tokenize(c["text"]) for c in chunks])
+
+
 def search(query: str, k: int = 3) -> list[dict]:
     emb = client.models.embed_content(model="gemini-embedding-001", contents=query)
     vec = np.array([emb.embeddings[0].values]).astype("float32")
     distances, indices = index.search(vec, k)
     return [{"chunk": chunks[i], "distance": float(d)} for i, d in zip(indices[0], distances[0])]
+
+
+def bm25_search(query: str, k: int = 20) -> list[dict]:
+    scores = bm25.get_scores(tokenize(query))
+    top = sorted(range(len(chunks)), key=lambda i: scores[i], reverse=True)[:k]
+    return [{"chunk": chunks[i], "score": float(scores[i])} for i in top if scores[i] > 0]
+
+
+def rrf_merge(result_lists: list[list[dict]], k: int = 3, rrf_k: int = 60) -> list[dict]:
+    fused = {}
+    for results in result_lists:
+        for rank, r in enumerate(results, start=1):
+            cid = r["chunk"]["chunk_id"]
+            entry = fused.setdefault(cid, {"chunk": r["chunk"], "score": 0.0})
+            entry["score"] += 1.0 / (rrf_k + rank)
+    return sorted(fused.values(), key=lambda e: e["score"], reverse=True)[:k]
+
+
+def retrieve(query: str, k: int = 3, pool: int = 20) -> dict:
+    dense = search(query, k=pool)
+    answerable = bool(dense) and dense[0]["distance"] <= MAX_DISTANCE
+    return {"chunks": rrf_merge([dense, bm25_search(query, k=pool)], k=k), "answerable": answerable}
 
 
 def build_prompt(query: str, retrieved: list[dict]) -> str:
@@ -80,9 +110,10 @@ Standalone question:"""
 
 def ask(query: str, history: list[dict], k: int = 3) -> dict:
     standalone = condense_question(query, history)
-    retrieved = search(standalone, k=k)
-    if not is_answerable(retrieved):
+    result = retrieve(standalone, k=k)
+    if not result["answerable"]:
         return {"answer": NOT_FOUND, "standalone_question": standalone, "pages": []}
+    retrieved = result["chunks"]
     answer = generate(build_prompt(standalone, retrieved))
     return {
         "answer": answer,
@@ -139,7 +170,7 @@ def embed_chunks(new_chunks: list[dict], batch_size: int = 20) -> list[dict]:
 
 def process_pdf(pdf_path: str) -> int:
     """Processes a PDF end-to-end and REPLACES the current global index. Returns chunk count."""
-    global index, chunks
+    global index, chunks, bm25
 
     pages = extract_text_by_page(pdf_path)
     new_chunks = chunk_pages(pages)
@@ -155,4 +186,5 @@ def process_pdf(pdf_path: str) -> int:
         json.dump(slim, f, ensure_ascii=False)
 
     index, chunks = new_index, slim
+    bm25 = BM25Okapi([tokenize(c["text"]) for c in chunks])
     return len(slim)
