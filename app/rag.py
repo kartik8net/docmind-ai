@@ -10,6 +10,7 @@ from pypdf.errors import PdfReadError
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 load_dotenv()
+DATA_DIR = os.getenv("DOCMIND_DATA_DIR", "data")
 client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
 MODELS = ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3.8-flash"]
 MAX_DISTANCE = 0.8
@@ -19,8 +20,8 @@ NOT_FOUND = "I couldn't find this in the document."
 def is_answerable(retrieved: list[dict]) -> bool:
     return bool(retrieved) and retrieved[0]["distance"] <= MAX_DISTANCE
 
-index = faiss.read_index("data/index.faiss")
-with open("data/chunks.json", encoding="utf-8") as f:
+index = faiss.read_index(os.path.join(DATA_DIR, "index.faiss"))
+with open(os.path.join(DATA_DIR, "chunks.json"), encoding="utf-8") as f:
     chunks = json.load(f)
 
 
@@ -180,9 +181,9 @@ def process_pdf(pdf_path: str) -> int:
     new_index = faiss.IndexFlatL2(embeddings.shape[1])
     new_index.add(embeddings)
 
-    faiss.write_index(new_index, "data/index.faiss")
+    faiss.write_index(new_index, os.path.join(DATA_DIR, "index.faiss"))
     slim = [{k: v for k, v in c.items() if k != "embedding"} for c in new_chunks]
-    with open("data/chunks.json", "w", encoding="utf-8") as f:
+    with open(os.path.join(DATA_DIR, "chunks.json"), "w", encoding="utf-8") as f:
         json.dump(slim, f, ensure_ascii=False)
 
     index, chunks = new_index, slim
