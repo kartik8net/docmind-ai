@@ -38,7 +38,10 @@ def chat(conversation_id: int, body: ChatRequest, repo: ConversationRepository =
     if repo.session.get(Conversation, conversation_id) is None:
         raise HTTPException(status_code=404, detail="Conversation not found")
     history = repo.get_history(conversation_id, limit=6)
-    result = rag.ask(body.question, history)
+    try:
+        result = rag.ask(body.question, history)
+    except (errors.APIError, httpx.HTTPError):
+        raise HTTPException(status_code=503, detail="Model temporarily unavailable, try again")
     repo.add_message(conversation_id, "user", body.question)
     repo.add_message(conversation_id, "assistant", result["answer"])
     return result
