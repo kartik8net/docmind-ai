@@ -4,6 +4,7 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
+import httpx
 from google.genai import errors
 from pydantic import BaseModel
 
@@ -60,7 +61,7 @@ def chat_stream(conversation_id: int, body: ChatRequest,
     try:
         standalone = rag.condense_question(body.question, history)
         result = rag.retrieve(standalone, k=3)
-    except errors.APIError:
+    except (errors.APIError, httpx.HTTPError):
         raise HTTPException(status_code=503, detail="Model temporarily unavailable, try again")
     retrieved = result["chunks"]
     answerable = result["answerable"]
