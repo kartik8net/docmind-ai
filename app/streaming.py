@@ -66,12 +66,11 @@ def chat_stream(conversation_id: int, body: ChatRequest,
     retrieved = result["chunks"]
     answerable = result["answerable"]
     prompt = rag.build_prompt(standalone, retrieved)
-    pages = sorted({r["chunk"]["page_number"] for r in retrieved}) if answerable else []
 
     def event_stream():
         parts = []
         try:
-            yield sse("meta", {"standalone_question": standalone, "pages": pages})
+            yield sse("meta", {"standalone_question": standalone, "pages": []})
             if answerable:
                 for piece in generate_stream(prompt):
                     parts.append(piece)
@@ -87,7 +86,11 @@ def chat_stream(conversation_id: int, body: ChatRequest,
             r = ConversationRepository(s)
             r.add_message(conversation_id, "user", body.question)
             r.add_message(conversation_id, "assistant", "".join(parts))
-        yield sse("done", {})
+        answer = "".join(parts)
+        refused = (not answerable) or rag.is_refusal(answer)
+        final_pages = [] if refused else sorted({r["chunk"]["page_number"] for r in retrieved})
+        final_sources = [] if refused else rag.unique_sources(retrieved)
+        yield sse("done", {"pages": final_pages, "sources": final_sources})
 
     return StreamingResponse(
         event_stream(),
