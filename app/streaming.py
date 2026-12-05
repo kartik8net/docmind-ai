@@ -59,10 +59,11 @@ def chat_stream(conversation_id: int, body: ChatRequest,
     history = repo.get_history(conversation_id, limit=6)
     try:
         standalone = rag.condense_question(body.question, history)
-        retrieved = rag.search(standalone, k=3)
+        result = rag.retrieve(standalone, k=3)
     except errors.APIError:
         raise HTTPException(status_code=503, detail="Model temporarily unavailable, try again")
-    answerable = rag.is_answerable(retrieved)
+    retrieved = result["chunks"]
+    answerable = result["answerable"]
     prompt = rag.build_prompt(standalone, retrieved)
     pages = sorted({r["chunk"]["page_number"] for r in retrieved}) if answerable else []
 
