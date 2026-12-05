@@ -61,14 +61,30 @@ def retrieve(query: str, k: int = 3, pool: int = 20) -> dict:
     return {"chunks": rrf_merge([dense, bm25_search(query, k=pool)], k=k), "answerable": answerable}
 
 
+def source_label(chunk: dict) -> str:
+    doc = chunk.get("doc")
+    return f"{doc}, Page {chunk['page_number']}" if doc else f"Page {chunk['page_number']}"
+
+
+def unique_sources(retrieved: list[dict]) -> list[dict]:
+    seen, out = set(), []
+    for r in retrieved:
+        c = r["chunk"]
+        key = (c.get("doc"), c["page_number"])
+        if key not in seen:
+            seen.add(key)
+            out.append({"doc": c.get("doc"), "page": c["page_number"]})
+    return sorted(out, key=lambda x: (x["doc"] or "", x["page"]))
+
+
 def build_prompt(query: str, retrieved: list[dict]) -> str:
     context = "\n\n---\n\n".join(
-        f"[Page {r['chunk']['page_number']}]\n{r['chunk']['text']}" for r in retrieved
+        f"[{source_label(r['chunk'])}]\n{r['chunk']['text']}" for r in retrieved
     )
     return f"""You are a helpful assistant answering questions about a document.
 Use ONLY the excerpts below to answer the question. Each excerpt is labeled with its page number.
 If the answer is not contained in these excerpts, say "I couldn't find this in the document" - do not use outside knowledge.
-When you answer, cite the page number(s) your answer comes from, like (Page 4).
+When you answer, cite the source label(s) your answer comes from, exactly as written in the excerpt headers, like (Page 4) or (bert, Page 4).
 
 Excerpts:
 {context}
@@ -118,14 +134,17 @@ def ask(query: str, history: list[dict], k: int = 3) -> dict:
     standalone = condense_question(query, history)
     result = retrieve(standalone, k=k)
     if not result["answerable"]:
-        return {"answer": NOT_FOUND, "standalone_question": standalone, "pages": []}
+        return {"answer": NOT_FOUND, "standalone_question": standalone, "pages": [], "sources": []}
     retrieved = result["chunks"]
     answer = generate(build_prompt(standalone, retrieved))
-    pages = [] if is_refusal(answer) else sorted({r["chunk"]["page_number"] for r in retrieved})
+    refused = is_refusal(answer)
+    pages = [] if refused else sorted({r["chunk"]["page_number"] for r in retrieved})
+    sources = [] if refused else unique_sources(retrieved)
     return {
         "answer": answer,
         "standalone_question": standalone,
         "pages": pages,
+        "sources": sources,
     }
 
 
