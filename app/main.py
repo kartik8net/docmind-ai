@@ -2,6 +2,9 @@ import os
 import shutil
 import tempfile
 
+import httpx
+from google.genai import errors
+
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -41,23 +44,36 @@ def chat(conversation_id: int, body: ChatRequest, repo: ConversationRepository =
     return result
 
 
+@app.get("/documents")
+def list_documents():
+    return {"documents": rag.doc_counts()}
+
+
 @app.post("/documents/upload")
-def upload_document(file: UploadFile = File(...)):
+def upload_document(file: UploadFile = File(...), name: str | None = None):
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+
+    doc_name = rag.slugify(name or os.path.splitext(file.filename)[0])
+    if not doc_name:
+        raise HTTPException(status_code=422, detail="Could not derive a document name; pass ?name=...")
 
     with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
         shutil.copyfileobj(file.file, tmp)
         tmp_path = tmp.name
 
     try:
-        chunk_count = rag.process_pdf(tmp_path)
+        chunk_count = rag.add_document(tmp_path, doc_name)
+    except rag.DuplicateDocumentError as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    except (errors.APIError, httpx.HTTPError):
+        raise HTTPException(status_code=503, detail="Embedding service unavailable, try again")
     finally:
         os.unlink(tmp_path)
 
-    return {"filename": file.filename, "chunks_indexed": chunk_count}
+    return {"filename": file.filename, "doc": doc_name, "chunks_indexed": chunk_count}
 
 from app.streaming import router as streaming_router
 app.include_router(streaming_router)

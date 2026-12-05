@@ -1,4 +1,4 @@
-import json, os, random, re, time
+import json, os, random, re, threading, time
 import faiss
 import numpy as np
 from rank_bm25 import BM25Okapi
@@ -10,7 +10,7 @@ from pypdf.errors import PdfReadError
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 load_dotenv()
-DATA_DIR = os.getenv("DOCMIND_DATA_DIR", "data")
+DATA_DIR = os.getenv("DOCMIND_DATA_DIR", "data/multi")
 client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
 MODELS = ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3.8-flash"]
 MAX_DISTANCE = 0.8
@@ -20,26 +20,39 @@ NOT_FOUND = "I couldn't find this in the document."
 def is_answerable(retrieved: list[dict]) -> bool:
     return bool(retrieved) and retrieved[0]["distance"] <= MAX_DISTANCE
 
-index = faiss.read_index(os.path.join(DATA_DIR, "index.faiss"))
-with open(os.path.join(DATA_DIR, "chunks.json"), encoding="utf-8") as f:
-    chunks = json.load(f)
+EMBED_DIM = 3072
+INDEX_PATH = os.path.join(DATA_DIR, "index.faiss")
+CHUNKS_PATH = os.path.join(DATA_DIR, "chunks.json")
+_write_lock = threading.Lock()
+
+if os.path.exists(INDEX_PATH) and os.path.exists(CHUNKS_PATH):
+    index = faiss.read_index(INDEX_PATH)
+    with open(CHUNKS_PATH, encoding="utf-8") as f:
+        chunks = json.load(f)
+else:  # first run: start empty, uploads create the index
+    index = faiss.IndexFlatL2(EMBED_DIM)
+    chunks = []
 
 
 def tokenize(text: str) -> list[str]:
     return re.findall(r"[a-z0-9_]+(?:\.[0-9]+)?", text.lower())
 
 
-bm25 = BM25Okapi([tokenize(c["text"]) for c in chunks])
+bm25 = BM25Okapi([tokenize(c["text"]) for c in chunks]) if chunks else None
 
 
 def search(query: str, k: int = 3) -> list[dict]:
+    if index.ntotal == 0:
+        return []
     emb = client.models.embed_content(model="gemini-embedding-001", contents=query)
     vec = np.array([emb.embeddings[0].values]).astype("float32")
     distances, indices = index.search(vec, k)
-    return [{"chunk": chunks[i], "distance": float(d)} for i, d in zip(indices[0], distances[0])]
+    return [{"chunk": chunks[i], "distance": float(d)} for i, d in zip(indices[0], distances[0]) if i >= 0]
 
 
 def bm25_search(query: str, k: int = 20) -> list[dict]:
+    if bm25 is None:
+        return []
     scores = bm25.get_scores(tokenize(query))
     top = sorted(range(len(chunks)), key=lambda i: scores[i], reverse=True)[:k]
     return [{"chunk": chunks[i], "score": float(scores[i])} for i in top if scores[i] > 0]
@@ -194,23 +207,48 @@ def embed_chunks(new_chunks: list[dict], batch_size: int = 20) -> list[dict]:
     return new_chunks
 
 
-def process_pdf(pdf_path: str) -> int:
-    """Processes a PDF end-to-end and REPLACES the current global index. Returns chunk count."""
+def slugify(name: str) -> str:
+    return re.sub(r"[^a-z0-9_-]+", "_", name.lower()).strip("_")
+
+
+class DuplicateDocumentError(ValueError):
+    pass
+
+
+def doc_counts() -> dict:
+    counts: dict = {}
+    for c in chunks:
+        key = c.get("doc") or "(unnamed)"
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def add_document(pdf_path: str, doc_name: str) -> int:
+    """Embed a PDF and ADD it to the index. Returns the number of chunks added."""
     global index, chunks, bm25
+    with _write_lock:
+        if doc_name in {c.get("doc") for c in chunks}:
+            raise DuplicateDocumentError(f"A document named '{doc_name}' is already indexed.")
 
-    pages = extract_text_by_page(pdf_path)
-    new_chunks = chunk_pages(pages)
-    new_chunks = embed_chunks(new_chunks)
+        pages = extract_text_by_page(pdf_path)
+        new_chunks = embed_chunks(chunk_pages(pages))
+        for c in new_chunks:
+            c["old_id"] = c["chunk_id"]
+            c["chunk_id"] = f"{doc_name}::{c['chunk_id']}"
+            c["doc"] = doc_name
 
-    embeddings = np.array([c["embedding"] for c in new_chunks]).astype("float32")
-    new_index = faiss.IndexFlatL2(embeddings.shape[1])
-    new_index.add(embeddings)
+        vectors = np.array([c.pop("embedding") for c in new_chunks]).astype("float32")
+        new_index = faiss.clone_index(index)
+        new_index.add(vectors)
+        merged = chunks + new_chunks
 
-    faiss.write_index(new_index, os.path.join(DATA_DIR, "index.faiss"))
-    slim = [{k: v for k, v in c.items() if k != "embedding"} for c in new_chunks]
-    with open(os.path.join(DATA_DIR, "chunks.json"), "w", encoding="utf-8") as f:
-        json.dump(slim, f, ensure_ascii=False)
+        os.makedirs(DATA_DIR, exist_ok=True)
+        faiss.write_index(new_index, INDEX_PATH + ".tmp")
+        with open(CHUNKS_PATH + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(merged, f, ensure_ascii=False)
+        os.replace(INDEX_PATH + ".tmp", INDEX_PATH)
+        os.replace(CHUNKS_PATH + ".tmp", CHUNKS_PATH)
 
-    index, chunks = new_index, slim
-    bm25 = BM25Okapi([tokenize(c["text"]) for c in chunks])
-    return len(slim)
+        index, chunks = new_index, merged
+        bm25 = BM25Okapi([tokenize(c["text"]) for c in chunks])
+        return len(new_chunks)
