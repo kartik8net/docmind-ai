@@ -109,6 +109,11 @@ Standalone question:"""
     return generate(prompt).strip()
 
 
+def is_refusal(answer: str) -> bool:
+    text = answer.strip().lower().replace("\u2019", "'")
+    return text.startswith("i couldn't find this in the document")
+
+
 def ask(query: str, history: list[dict], k: int = 3) -> dict:
     standalone = condense_question(query, history)
     result = retrieve(standalone, k=k)
@@ -116,10 +121,11 @@ def ask(query: str, history: list[dict], k: int = 3) -> dict:
         return {"answer": NOT_FOUND, "standalone_question": standalone, "pages": []}
     retrieved = result["chunks"]
     answer = generate(build_prompt(standalone, retrieved))
+    pages = [] if is_refusal(answer) else sorted({r["chunk"]["page_number"] for r in retrieved})
     return {
         "answer": answer,
         "standalone_question": standalone,
-        "pages": sorted({r["chunk"]["page_number"] for r in retrieved}),
+        "pages": pages,
     }
 
 
