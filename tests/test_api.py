@@ -86,6 +86,15 @@ def test_far_away_question_is_refused_without_calling_the_model(client, monkeypa
     assert called == []  # the distance cutoff saved an LLM call
 
 
+def test_moderately_close_question_is_answered(client):
+    # distance to the bert chunk is 0.25 + 0.25 = 0.5, inside the 0.8 cutoff
+    client.state["query_vec"] = [0.5, 0.5, 0.0]
+    cid = new_conversation(client)
+    r = client.post(f"/conversations/{cid}/chat", json={"question": "What tasks does BERT use?"})
+    assert r.status_code == 200
+    assert r.json()["answer"] != rag.NOT_FOUND
+
+
 def test_model_refusal_clears_pages_and_sources(client):
     client.state["answer"] = "I couldn't find this in the document."
     cid = new_conversation(client)
