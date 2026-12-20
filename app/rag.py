@@ -197,11 +197,24 @@ def chunk_pages(pages: list[dict], chunk_size: int = 1000, chunk_overlap: int = 
     return result
 
 
+def embed_batch(batch: list[str], retries: int = 6):
+    """Embed a batch, waiting out rate limits (the free tier allows ~100 texts a minute)."""
+    for attempt in range(retries):
+        try:
+            return client.models.embed_content(model="gemini-embedding-001", contents=batch)
+        except errors.APIError as e:
+            if e.code not in (429, 500, 503) or attempt == retries - 1:
+                raise
+            wait = 25 if e.code == 429 else 2 ** attempt * 2
+            print(f"embedding retry {attempt + 1}/{retries - 1} in {wait}s (HTTP {e.code})")
+            time.sleep(wait)
+
+
 def embed_chunks(new_chunks: list[dict], batch_size: int = 20) -> list[dict]:
     texts = [c["text"] for c in new_chunks]
     for i in range(0, len(texts), batch_size):
         batch = texts[i:i + batch_size]
-        result = client.models.embed_content(model="gemini-embedding-001", contents=batch)
+        result = embed_batch(batch)
         for j, emb in enumerate(result.embeddings):
             new_chunks[i + j]["embedding"] = emb.values
     return new_chunks
