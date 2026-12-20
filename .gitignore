@@ -8,3 +8,6 @@ body.json
 *.pkl
 
 scratch/
+
+data/multi/
+data/rebuilt/
