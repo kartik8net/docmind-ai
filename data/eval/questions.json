@@ -1,0 +1,113 @@
+[
+  {
+    "id": 1,
+    "question": "How many attention heads does the base model use?",
+    "answer_pages": [
+      5
+    ],
+    "type": "exact_fact"
+  },
+  {
+    "id": 2,
+    "question": "Why are the dot products scaled by the square root of d_k?",
+    "answer_pages": [
+      4
+    ],
+    "type": "conceptual"
+  },
+  {
+    "id": 3,
+    "question": "What is the capital of France?",
+    "answer_pages": [],
+    "type": "out_of_scope"
+  },
+  {
+    "id": 4,
+    "question": "What value of label smoothing was used during training?",
+    "answer_pages": [
+      8
+    ],
+    "type": "exact_fact"
+  },
+  {
+    "id": 5,
+    "question": "What beam size and length penalty are used for translation at inference?",
+    "answer_pages": [
+      8
+    ],
+    "type": "exact_fact"
+  },
+  {
+    "id": 6,
+    "question": "How many warmup steps does the learning rate schedule use?",
+    "answer_pages": [
+      7
+    ],
+    "type": "exact_fact"
+  },
+  {
+    "id": 7,
+    "question": "What is the inner-layer dimensionality of the feed-forward network?",
+    "answer_pages": [
+      5
+    ],
+    "type": "exact_fact"
+  },
+  {
+    "id": 8,
+    "question": "What BLEU score did the big model reach on English-to-German translation?",
+    "answer_pages": [
+      1,
+      8
+    ],
+    "type": "exact_fact"
+  },
+  {
+    "id": 9,
+    "question": "How does the model know the order of words without recurrence?",
+    "answer_pages": [
+      6
+    ],
+    "type": "conceptual"
+  },
+  {
+    "id": 10,
+    "question": "Why is self-attention preferred over recurrent layers for long-range dependencies?",
+    "answer_pages": [
+      6,
+      7
+    ],
+    "type": "conceptual"
+  },
+  {
+    "id": 11,
+    "question": "How does the decoder prevent a position from seeing future tokens?",
+    "answer_pages": [
+      3,
+      5
+    ],
+    "type": "conceptual"
+  },
+  {
+    "id": 12,
+    "question": "What are the three different ways attention is used in the Transformer?",
+    "answer_pages": [
+      5
+    ],
+    "type": "conceptual"
+  },
+  {
+    "id": 13,
+    "question": "Who is the president of the United States?",
+    "answer_pages": [],
+    "type": "out_of_scope"
+  },
+  {
+    "id": 14,
+    "question": "What dropout rate is used for the base model?",
+    "answer_pages": [
+      8
+    ],
+    "type": "exact_fact"
+  }
+]

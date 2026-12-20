@@ -1,0 +1,42 @@
+{
+  "1": [
+    "we employ h = 8 parallel attention layers"
+  ],
+  "2": [
+    "to counteract this effect, we scale the dot products"
+  ],
+  "4": [
+    "label smoothing of value"
+  ],
+  "5": [
+    "beam size of 4"
+  ],
+  "6": [
+    "warmup_steps = 4000"
+  ],
+  "7": [
+    "df f = 2048"
+  ],
+  "8": [
+    "bleu score of 28.4",
+    "28.4 bleu"
+  ],
+  "9": [
+    "inject some information about the relative or absolute position"
+  ],
+  "10": [
+    "path length between long-range dependencies"
+  ],
+  "11": [
+    "prevent positions from attending to subsequent positions",
+    "preserve the auto-regressive property"
+  ],
+  "12": [
+    "multi-head attention in three different ways",
+    "the queries come from the previous decoder layer",
+    "self-attention layers in the decoder"
+  ],
+  "14": [
+    "we use a rate of pdrop = 0.1"
+  ]
+}
