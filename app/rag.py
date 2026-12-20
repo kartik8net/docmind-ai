@@ -44,7 +44,7 @@ bm25 = BM25Okapi([tokenize(c["text"]) for c in chunks]) if chunks else None
 def search(query: str, k: int = 3) -> list[dict]:
     if index.ntotal == 0:
         return []
-    emb = client.models.embed_content(model="gemini-embedding-001", contents=query)
+    emb = embed_batch([query], retries=3)
     vec = np.array([emb.embeddings[0].values]).astype("float32")
     distances, indices = index.search(vec, k)
     return [{"chunk": chunks[i], "distance": float(d)} for i, d in zip(indices[0], distances[0]) if i >= 0]
