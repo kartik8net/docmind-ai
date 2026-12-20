@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+python-multipart
+sqlalchemy
+faiss-cpu
+numpy
+rank_bm25
+pypdf
+langchain-text-splitters
+google-genai
+python-dotenv
+httpx
+pytest
