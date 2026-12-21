@@ -12,8 +12,9 @@ from app import rag
 from app.db import SessionLocal
 from app.models import Conversation
 from app.repositories import ConversationRepository
+from app.security import require_api_key
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_api_key)])
 
 
 def get_repo():

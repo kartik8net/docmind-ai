@@ -13,6 +13,7 @@ from app import rag
 from app.db import Base, SessionLocal, engine
 from app.models import Conversation
 from app.repositories import ConversationRepository
+from app.security import require_api_key
 
 Base.metadata.create_all(engine)
 app = FastAPI(title="DocMind AI")
@@ -27,13 +28,13 @@ class ChatRequest(BaseModel):
     question: str
 
 
-@app.post("/conversations")
+@app.post("/conversations", dependencies=[Depends(require_api_key)])
 def create_conversation(repo: ConversationRepository = Depends(get_repo)):
     conv = repo.create("New chat")
     return {"id": conv.id}
 
 
-@app.post("/conversations/{conversation_id}/chat")
+@app.post("/conversations/{conversation_id}/chat", dependencies=[Depends(require_api_key)])
 def chat(conversation_id: int, body: ChatRequest, repo: ConversationRepository = Depends(get_repo)):
     if repo.session.get(Conversation, conversation_id) is None:
         raise HTTPException(status_code=404, detail="Conversation not found")
@@ -47,12 +48,17 @@ def chat(conversation_id: int, body: ChatRequest, repo: ConversationRepository =
     return result
 
 
-@app.get("/documents")
+@app.get("/health")
+def health():
+    return {"status": "ok", "chunks": len(rag.chunks)}
+
+
+@app.get("/documents", dependencies=[Depends(require_api_key)])
 def list_documents():
     return {"documents": rag.doc_counts()}
 
 
-@app.post("/documents/upload")
+@app.post("/documents/upload", dependencies=[Depends(require_api_key)])
 def upload_document(file: UploadFile = File(...), name: str | None = None):
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
