@@ -1,0 +1,14 @@
+services:
+  docmind:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:?set GOOGLE_API_KEY}
+      DOCMIND_API_KEY: ${DOCMIND_API_KEY:?set DOCMIND_API_KEY}
+      DOCMIND_RATE_LIMIT: ${DOCMIND_RATE_LIMIT:-30}
+    volumes:
+      - docmind-data:/data
+
+volumes:
+  docmind-data:
