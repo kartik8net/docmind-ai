@@ -135,9 +135,17 @@ Dense search missed one question that BM25 found, and BM25 missed another that d
 Reproduce it:
 
 ```bash
-# put the four PDFs in data/sample_docs/, then:
+# put the four PDFs in data/sample_docs/ with exactly these names:
+#   1706.03762v7.pdf   (Attention Is All You Need)
+#   bert.pdf
+#   bahdanau.pdf
+#   convs2s.pdf
 python -m scripts.build_index
+
+# Linux / macOS
 DOCMIND_DATA_DIR=data/rebuilt python -m scripts.eval_retrieval
+# Windows PowerShell
+$env:DOCMIND_DATA_DIR = "data/rebuilt"; python -m scripts.eval_retrieval
 ```
 
 The PDFs are not included in this repository. The question and answer-label files are in `data/eval/`.
