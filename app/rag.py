@@ -1,4 +1,4 @@
-import json, os, random, re, threading, time
+import json, logging, os, random, re, threading, time
 import faiss
 import numpy as np
 from rank_bm25 import BM25Okapi
@@ -11,6 +11,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 load_dotenv()
 DATA_DIR = os.getenv("DOCMIND_DATA_DIR", "data/multi")
+log = logging.getLogger("docmind.rag")
 client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
 MODELS = ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-3.8-flash"]
 MAX_DISTANCE = 0.8
@@ -206,7 +207,7 @@ def embed_batch(batch: list[str], retries: int = 6):
             if e.code not in (429, 500, 503) or attempt == retries - 1:
                 raise
             wait = 25 if e.code == 429 else 2 ** attempt * 2
-            print(f"embedding retry {attempt + 1}/{retries - 1} in {wait}s (HTTP {e.code})")
+            log.warning("embedding retry %d/%d in %ds (HTTP %s)", attempt + 1, retries - 1, wait, e.code)
             time.sleep(wait)
 
 
@@ -264,4 +265,5 @@ def add_document(pdf_path: str, doc_name: str) -> int:
 
         index, chunks = new_index, merged
         bm25 = BM25Okapi([tokenize(c["text"]) for c in chunks])
+        log.info("indexed %d chunks from %s", len(new_chunks), doc_name)
         return len(new_chunks)

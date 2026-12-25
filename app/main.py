@@ -1,5 +1,7 @@
+import logging
 import os
 import shutil
+import time
 import tempfile
 
 import httpx
@@ -17,6 +19,19 @@ from app.security import rate_limit, require_api_key
 
 Base.metadata.create_all(engine)
 app = FastAPI(title="DocMind AI")
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("docmind")
+
+
+@app.middleware("http")
+async def log_requests(request, call_next):
+    """Log method, path, status and time. Never logs headers, bodies or query strings."""
+    start = time.perf_counter()
+    response = await call_next(request)
+    log.info("%s %s -> %s (%.0f ms)", request.method, request.url.path, response.status_code,
+             (time.perf_counter() - start) * 1000)
+    return response
 
 
 def get_repo():
