@@ -133,7 +133,7 @@ Dense search missed one question that BM25 found, and BM25 missed another that d
 
 **Treat this as indicative, not conclusive.** Twelve questions is small, and one question moves a score by about 8 points. All questions are about one paper, so the test measures resistance to distractor papers, not coverage of the other three.
 
-<!-- REPLACE THIS COMMENT with one honest sentence about how the 12 questions and their answer labels were made, then delete the comment markers. -->
+Each labeled answer chunk contains a quoted evidence phrase from the paper (see `data/eval/evidence_v2.json`), and I checked that all 12 phrases appear inside their labeled chunk.
 
 Reproduce it:
 
@@ -194,6 +194,6 @@ GOOGLE_API_KEY=... DOCMIND_API_KEY=... docker compose up --build
 
 Built with FastAPI, FAISS, rank_bm25, pypdf, SQLAlchemy and the Google Gemini API. The project started from studying the architecture of the open-source [pdf-chatgpt](https://github.com/OlehDatsyk/pdf-chatgpt) project, and this one adds hybrid retrieval, multiple documents, authentication, tests and an evaluation.
 
-<!-- OPTIONAL: if you want to credit AI help, replace this comment with one plain sentence, for example: I used an AI assistant for guidance and debugging, and I ran and tested everything myself. -->
+AI assistants, including Claude, helped me plan the project, write and debug code, and review results. I ran and tested everything myself.
 
 Built by Kartik Yadav.
