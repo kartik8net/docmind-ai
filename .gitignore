@@ -11,3 +11,7 @@ scratch/
 
 data/multi/
 data/rebuilt/
+
+data/sample_docs/
+data/index.faiss
+data/chunks.json
